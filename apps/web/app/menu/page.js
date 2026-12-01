@@ -14,6 +14,7 @@ export default function CustomerMenu() {
   const [customerOrders, setCustomerOrders] = useState([]);
   const [checkout, setCheckout] = useState(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function loadRazorpayCheckout() {
@@ -40,6 +41,7 @@ export default function CustomerMenu() {
       handler: async response => {
         setBusy(true);
         setError("");
+        setNotice("");
         try {
           const result = await api(`/payments/${paymentDetails.restaurantOrderId}/verify`, {
             method: "POST",
@@ -48,9 +50,10 @@ export default function CustomerMenu() {
           if (result.paymentStatus === "PAID") {
             router.push(`/track/${paymentDetails.trackingToken}`);
           } else {
-            setError("Payment submitted. Waiting for Razorpay to confirm it; this page will update automatically.");
+            setNotice("Payment submitted. Waiting for Razorpay to confirm it; this page will update automatically.");
           }
         } catch (e) {
+          setNotice("");
           setError(`Payment verification failed: ${e.message}`);
         } finally {
           setBusy(false);
@@ -59,6 +62,7 @@ export default function CustomerMenu() {
       modal: { ondismiss: () => setBusy(false) }
     });
     checkout.on("payment.failed", response => {
+      setNotice("");
       setError(response.error?.description || "Payment failed. Please try again.");
     });
     checkout.open();
@@ -70,6 +74,7 @@ export default function CustomerMenu() {
       setCustomerOrders([]);
       setCheckout(null);
       setQuantities({});
+      setNotice("");
       const result = await api(`/menu?tenantId=${encodeURIComponent(id)}`);
       setMenu(result);
       setError("");
@@ -131,6 +136,7 @@ export default function CustomerMenu() {
   async function startCheckout(e) {
     e.preventDefault();
     setError("");
+    setNotice("");
     setBusy(true);
     try {
       await loadRazorpayCheckout();
@@ -180,6 +186,7 @@ export default function CustomerMenu() {
       <button className="rounded-xl bg-slate-950 px-5 font-bold text-white">Load menu</button>
     </form>}
     {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+    {notice && <p role="status" className="mt-4 rounded-xl bg-sky-50 p-3 text-sm text-sky-800">{notice}</p>}
 
     {menu && !checkout && <>
       {customer && <div className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Ordering as {customer.name}. Your details are remembered on this device for up to 7 hours.</div>}
