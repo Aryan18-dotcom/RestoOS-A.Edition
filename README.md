@@ -13,7 +13,7 @@ A JavaScript monorepo foundation for a tenant-aware restaurant POS, token orderi
 - First-login credential update enforcement
 - Access/refresh JWT cookies, Argon2id password hashing, RBAC and tenant scoping
 - Menu/category APIs, pending orders, daily token allocation, KOT item statuses
-- Razorpay QR creation, development API payment verification, and production raw-body webhook signature verification/idempotency
+- Razorpay Checkout with server-side signature checks and provider API payment-status polling for demo/test payments
 - Socket.IO rooms and server-authoritative broadcasts
 - Dashboard, kitchen, waiter and customer tracking screens
 - MongoDB Atlas for database hosting and transactions
@@ -21,7 +21,7 @@ A JavaScript monorepo foundation for a tenant-aware restaurant POS, token orderi
 ## Important security note
 The requested `admin / admin@pass123` is supported only as a bootstrap credential. The bootstrap account is forced to change its password before using any other feature. Set `BOOTSTRAP_SUPERADMIN_EMAIL` and `BOOTSTRAP_SUPERADMIN_PASSWORD` before the first seed in production, use a unique strong secret, and remove bootstrap credentials from the environment after seeding. Never expose this account publicly or reuse the default password.
 
-This is a substantial runnable foundation, not a claim of audited payment compliance or a fully certified commercial POS. Before live sales, complete provider onboarding, GST/accounting review, penetration testing, printer integration, backup restoration drills, load testing and legal review. Razorpay QR API capabilities and event names can depend on account/product activation. The webhook implementation deliberately fails closed when secrets are missing.
+This is a substantial runnable foundation, not a claim of audited payment compliance or a fully certified commercial POS. Before live sales, complete provider onboarding, GST/accounting review, penetration testing, printer integration, backup restoration drills, load testing and legal review. Razorpay QR API capabilities can depend on account/product activation. Payment polling is intended for demo/test mode and should not be treated as a production payment-settlement design.
 
 ## Role-based access control (RBAC)
 
@@ -37,7 +37,7 @@ Staff navigation and every staff workspace are restricted by the authenticated u
 | `kitchen` | `/kitchen` | Kitchen display and item status updates |
 | Customer | `/menu` or `/track/:trackingToken` | Public customer menu and order tracking; no staff account required |
 
-API enforcement includes: super-admin routes restricted to `super_admin`; menu writes restricted to `owner` and `manager`; kitchen ticket reads available to `owner`, `manager`, and `kitchen`, while kitchen item updates and bump actions are restricted to `kitchen`; manual order creation restricted to `owner`, `manager`, and `waiter`; authenticated order detail reads restricted to `owner`, `manager`, `cashier`, and `waiter`. Tenant scoping remains session-derived. Public menu lookup, customer order creation/tracking, Razorpay QR creation and signed Razorpay webhooks remain public/provider-facing flows by design.
+API enforcement includes: super-admin routes restricted to `super_admin`; menu writes restricted to `owner` and `manager`; kitchen ticket reads available to `owner`, `manager`, and `kitchen`, while kitchen item updates and bump actions are restricted to `kitchen`; manual order creation restricted to `owner`, `manager`, and `waiter`; authenticated order detail reads restricted to `owner`, `manager`, `cashier`, and `waiter`. Tenant scoping remains session-derived. Public menu lookup, customer order creation/tracking, and Razorpay payment verification/status polling are public provider-facing flows protected by unguessable order tracking tokens and server-side provider verification.
 
 ### RBAC smoke test
 1. Create one account for each staff role and complete its forced first-login password change.
@@ -72,7 +72,7 @@ Set `MONGODB_URI`, `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET` in the API Verc
 The API is deployed as a Vercel Function. The repository's standalone Socket.IO server is not exposed by the `/api` rewrite, and Vercel Functions do not provide a persistent Socket.IO server; use a separately hosted realtime service if live socket connections are needed.
 
 ### Razorpay payment verification
-Set `NODE_ENV=development` for local trials. If `NODE_ENV` is unset, the API defaults to production mode. Customer checkout uses Razorpay Orders and the hosted Razorpay Checkout UI (not the on-demand QR Codes API). In development, the signed checkout response is verified against Razorpay's API and the order status endpoint also polls the Razorpay order (`POST /api/v1/payments/:orderId/status`); include the order tracking token in the request body as `trackingToken`. Webhook events are ignored in development. In every non-development environment, settlement is performed only by the signed Razorpay `payment.captured` webhook at `POST /api/v1/webhooks/razorpay`, and API polling is disabled. Configure `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in both environments, and configure `RAZORPAY_WEBHOOK_SECRET` for production.
+Customer checkout uses Razorpay Orders and the hosted Razorpay Checkout UI. For this demo, configure Razorpay **test-mode** `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in local and deployed API environments. The server verifies the checkout signature, fetches the payment from Razorpay, and marks the order paid only after Razorpay reports it as captured. `POST /api/v1/payments/:orderId/status` polls Razorpay for a captured payment; include the order tracking token in the request body as `trackingToken`. This flow does not use webhooks or require `RAZORPAY_WEBHOOK_SECRET`. Do not use this polling-based demo flow to settle live payments.
 
 ## First-run flow
 1. Super admin logs in and is redirected to `/change-password`.
@@ -125,7 +125,6 @@ The customer menu QR is a static restaurant URL and does not encode a table. Cus
 - `POST /api/v1/payments/:orderId/verify`
 - `POST /api/v1/payments/:orderId/qr` (legacy QR Code API)
 - `POST /api/v1/payments/:orderId/status` (development only; requires the order's tracking token in the request body)
-- `POST /api/v1/webhooks/razorpay`
 - `PATCH /api/v1/kitchen/items/:itemId`
 - `POST /api/v1/kitchen/orders/:orderId/bump`
 - `GET /api/v1/health`

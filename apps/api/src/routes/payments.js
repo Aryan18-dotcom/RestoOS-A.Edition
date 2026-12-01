@@ -2,7 +2,7 @@ import { Router } from "express";
 import crypto from "node:crypto";
 import Razorpay from "razorpay";
 import { env } from "../config/env.js";
-import { Order, Payment, WebhookEvent } from "../models/index.js";
+import { Order, Payment } from "../models/index.js";
 import { confirmPaidOrder } from "../services/orderService.js";
 import { ioRef } from "../sockets/ioRef.js";
 import { safeEqualHex } from "../utils/security.js";
@@ -19,9 +19,12 @@ function emitPaymentVerified(order) {
   io?.to(`order:${order._id}`).emit("payment:verified", data);
 }
 
-async function confirmRazorpayCapture(payment, paymentEntity, eventId) {
+async function confirmRazorpayCapture(payment, paymentEntity) {
   if (!payment) throw new Error("Payment record not found");
   if (Number(paymentEntity?.amount) !== payment.amountPaise) throw new Error("Payment amount mismatch");
+  if (payment.razorpayOrderId && paymentEntity?.order_id !== payment.razorpayOrderId) {
+    throw new Error("Razorpay order ID mismatch");
+  }
   if (paymentEntity?.status !== "captured" && paymentEntity?.captured !== true) throw new Error("Payment is not captured");
   if (!paymentEntity?.id) throw new Error("Razorpay payment ID is missing");
 
@@ -31,7 +34,7 @@ async function confirmRazorpayCapture(payment, paymentEntity, eventId) {
     payment.providerReference = paymentEntity.order_id;
     payment.razorpayOrderId = paymentEntity.order_id || payment.razorpayOrderId;
     payment.capturedAt = new Date();
-    payment.rawEvent = eventId ? { eventId } : { source: "RAZORPAY_API" };
+    payment.rawEvent = { source: "RAZORPAY_API" };
     await payment.save();
   }
 
@@ -103,6 +106,9 @@ router.post("/:orderId/checkout", async (req, res, next) => {
 
 router.post("/:orderId/verify", async (req, res, next) => {
   try {
+    if (!env.razorpayKeyId || !env.razorpayKeySecret) {
+      return res.status(503).json({ error: "Online payments are not configured" });
+    }
     const { trackingToken, razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
     if (typeof trackingToken !== "string" ||
         typeof razorpay_order_id !== "string" ||
@@ -125,15 +131,17 @@ router.post("/:orderId/verify", async (req, res, next) => {
       return res.status(400).json({ error: "Razorpay payment signature is invalid" });
     }
 
-    if (env.nodeEnv === "development") {
-      const razorpay = new Razorpay({ key_id: env.razorpayKeyId, key_secret: env.razorpayKeySecret });
-      const paymentEntity = await razorpay.payments.fetch(razorpay_payment_id);
-      if (paymentEntity.order_id !== razorpay_order_id || Number(paymentEntity.amount) !== payment.amountPaise) {
-        return res.status(400).json({ error: "Razorpay payment details do not match this order" });
-      }
-      if (paymentEntity.status === "captured" || paymentEntity.captured === true) {
-        await confirmRazorpayCapture(payment, paymentEntity);
-      }
+    const razorpay = new Razorpay({ key_id: env.razorpayKeyId, key_secret: env.razorpayKeySecret });
+    const paymentEntity = await razorpay.payments.fetch(razorpay_payment_id);
+    if (
+      paymentEntity.id !== razorpay_payment_id ||
+      paymentEntity.order_id !== razorpay_order_id ||
+      Number(paymentEntity.amount) !== payment.amountPaise
+    ) {
+      return res.status(400).json({ error: "Razorpay payment details do not match this order" });
+    }
+    if (paymentEntity.status === "captured" || paymentEntity.captured === true) {
+      await confirmRazorpayCapture(payment, paymentEntity);
     }
 
     const currentOrder = await Order.findById(order._id).select("paymentStatus orderStatus tokenNumber").lean();
@@ -179,7 +187,6 @@ router.post("/:orderId/qr", async (req, res, next) => {
 
 router.post("/:orderId/status", async (req, res, next) => {
   try {
-    if (env.nodeEnv !== "development") return res.status(404).json({ error: "Payment API polling is only available in development" });
     if (!env.razorpayKeyId || !env.razorpayKeySecret) return res.status(503).json({ error: "Online payments are not configured" });
     const trackingToken = req.body?.trackingToken;
     if (typeof trackingToken !== "string" || !/^[\da-f]{24}$/i.test(req.params.orderId)) {
@@ -218,39 +225,3 @@ router.post("/:orderId/status", async (req, res, next) => {
 });
 
 export default router;
-
-export async function razorpayWebhook(req, res) {
-  if (env.nodeEnv === "development") return res.status(404).send("Webhook processing is disabled in development");
-  const signature = req.headers["x-razorpay-signature"];
-  if (!env.razorpayWebhookSecret || !signature) return res.status(400).send("Webhook signature configuration missing");
-  const expected = crypto.createHmac("sha256", env.razorpayWebhookSecret).update(req.body).digest("hex");
-  if (!safeEqualHex(signature, expected)) return res.status(400).send("Invalid signature");
-  const payload = JSON.parse(req.body.toString("utf8"));
-  const eventId = req.headers["x-razorpay-event-id"] || crypto.createHash("sha256").update(req.body).digest("hex");
-  try {
-    await WebhookEvent.create({ provider: "RAZORPAY", eventId, eventType: payload.event, payload, status: "RECEIVED" });
-  } catch (e) {
-    if (e.code === 11000) return res.status(200).send("Duplicate event");
-    return res.status(500).send("Could not persist webhook");
-  }
-  try {
-    if (payload.event === "qr_code.credited") {
-      const qrEntity = payload.payload?.qr_code?.entity;
-      const paymentEntity = payload.payload?.payment?.entity;
-      const payment = await Payment.findOne({ qrCodeId: qrEntity?.id, provider: "RAZORPAY" });
-      await confirmRazorpayCapture(payment, paymentEntity, eventId);
-    } else if (payload.event === "payment.captured") {
-      const paymentEntity = payload.payload?.payment?.entity;
-      const payment = await Payment.findOne({
-        provider: "RAZORPAY",
-        $or: [{ razorpayOrderId: paymentEntity?.order_id }, { providerReference: paymentEntity?.order_id }]
-      });
-      await confirmRazorpayCapture(payment, paymentEntity, eventId);
-    }
-    await WebhookEvent.updateOne({ eventId }, { $set: { status: "PROCESSED", processedAt: new Date() } });
-    return res.status(200).send("OK");
-  } catch (e) {
-    await WebhookEvent.updateOne({ eventId }, { $set: { status: "FAILED", lastError: e.message }, $inc: { attempts: 1 } });
-    return res.status(500).send("Processing failed");
-  }
-}

@@ -102,12 +102,6 @@ const PaymentSchema = new Schema({
   capturedAt: Date, rawEvent: Schema.Types.Mixed
 }, opts);
 
-const WebhookEventSchema = new Schema({
-  provider: String, eventId: { type: String, unique: true }, eventType: String,
-  payload: Schema.Types.Mixed, status: { type: String, enum: ["RECEIVED", "PROCESSED", "FAILED"], default: "RECEIVED" },
-  attempts: { type: Number, default: 0 }, lastError: String, processedAt: Date
-}, opts);
-
 const KotSchema = new Schema({
   tenantId: { type: Schema.Types.ObjectId, ref: "Tenant", required: true },
   orderId: { type: Schema.Types.ObjectId, ref: "Order", required: true },
@@ -146,7 +140,6 @@ export const MenuItem = model("MenuItem", MenuItemSchema);
 export const Order = model("Order", OrderSchema);
 export const DailyTokenSequence = model("DailyTokenSequence", TokenSchema);
 export const Payment = model("Payment", PaymentSchema);
-export const WebhookEvent = model("WebhookEvent", WebhookEventSchema);
 export const Kot = model("Kot", KotSchema);
 export const AuditLog = model("AuditLog", AuditSchema);
 export const Bill = model("Bill", BillSchema);

@@ -101,15 +101,9 @@ export default function CustomerMenu() {
     let active = true;
     async function checkPayment() {
       try {
-        let status;
-        if (process.env.NODE_ENV === "development") {
-          status = await api(`/payments/${checkout.restaurantOrderId}/status`, {
-            method: "POST", body: JSON.stringify({ trackingToken: checkout.trackingToken })
-          });
-        } else {
-          const result = await api(`/orders/track/${checkout.trackingToken}`);
-          status = result.order;
-        }
+        const status = await api(`/payments/${checkout.restaurantOrderId}/status`, {
+          method: "POST", body: JSON.stringify({ trackingToken: checkout.trackingToken })
+        });
         if (active && status.paymentStatus === "PAID") {
           router.push(`/track/${checkout.trackingToken}`);
         }

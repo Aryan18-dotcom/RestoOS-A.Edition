@@ -8,7 +8,7 @@ import authRoutes from "./routes/auth.js";
 import superAdminRoutes from "./routes/superAdmin.js";
 import menuRoutes from "./routes/menu.js";
 import orderRoutes from "./routes/orders.js";
-import paymentRoutes, { razorpayWebhook } from "./routes/payments.js";
+import paymentRoutes from "./routes/payments.js";
 import kitchenRoutes from "./routes/kitchen.js";
 import { env } from "./config/env.js";
 import { connectDatabase } from "./config/db.js";
@@ -90,7 +90,6 @@ app.use(async (_req, _res, next) => {
   }
 });
 app.use(cookieParser());
-app.post("/api/v1/webhooks/razorpay", express.raw({ type: "application/json", limit: "1mb" }), razorpayWebhook);
 app.use(express.json({ limit: "1mb" }));
 
 app.use("/api/v1/auth", authRoutes);
