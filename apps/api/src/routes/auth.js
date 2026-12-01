@@ -10,8 +10,8 @@ const router = Router();
 
 const cookieOptions = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: "lax",
+  secure: env.cookieSecure,
+  sameSite: env.nodeEnv === "production" ? "none" : "lax",
   path: "/"
 };
 
