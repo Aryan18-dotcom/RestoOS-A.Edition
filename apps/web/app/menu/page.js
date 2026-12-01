@@ -98,7 +98,7 @@ export default function CustomerMenu() {
       try {
         let status;
         if (process.env.NODE_ENV === "development") {
-          status = await api(`/payments/${checkout.orderId}/status`, {
+          status = await api(`/payments/${checkout.restaurantOrderId}/status`, {
             method: "POST", body: JSON.stringify({ trackingToken: checkout.trackingToken })
           });
         } else {
