@@ -1,9 +1,28 @@
-const API_BASE = "/api/v1";
+const API_BASE_URL = process.env.NEXT_PUBLIC_SERVER_URL;
+
+function getApiBaseUrl() {
+  if (!API_BASE_URL) {
+    throw new Error("Missing required environment variable: NEXT_PUBLIC_SERVER_URL");
+  }
+
+  const baseUrl = new URL(API_BASE_URL);
+  const loopbackHosts = ["localhost", "127.0.0.1"];
+  if (
+    process.env.NODE_ENV === "development" &&
+    typeof window !== "undefined" &&
+    loopbackHosts.includes(baseUrl.hostname) &&
+    !loopbackHosts.includes(window.location.hostname)
+  ) {
+    baseUrl.hostname = window.location.hostname;
+  }
+
+  return baseUrl.toString().replace(/\/+$/, "");
+}
 
 export async function api(endpoint, options = {}) {
   const url = endpoint.startsWith("http")
     ? endpoint
-    : `${API_BASE}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
+    : `${getApiBaseUrl()}/${endpoint.replace(/^\/+/, "")}`;
 
   // Automatically handle headers without overriding FormData boundary
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
