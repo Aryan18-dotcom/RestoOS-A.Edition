@@ -16,8 +16,10 @@ if (/YOUR_(USERNAME|PASSWORD|CLUSTER)/.test(process.env.MONGODB_URI)) {
 if (process.env.JWT_ACCESS_SECRET.length < 32 || process.env.JWT_REFRESH_SECRET.length < 32) {
   throw new Error("JWT secrets must be at least 32 characters.");
 }
+const nodeEnv = process.env.NODE_ENV || "production";
+
 export const env = {
-  nodeEnv: process.env.NODE_ENV || "production",
+  nodeEnv,
   port: Number(process.env.API_PORT || 5000),
   webOrigin: process.env.WEB_ORIGIN || "http://localhost:3000",
   mongoUri: process.env.MONGODB_URI,
@@ -26,7 +28,7 @@ export const env = {
   accessTtl: process.env.ACCESS_TOKEN_TTL || "15m",
   refreshDays: Number(process.env.REFRESH_TOKEN_DAYS || 7),
   cookieSecure: process.env.COOKIE_SECURE === undefined
-    ? process.env.NODE_ENV === "production"
+    ? nodeEnv === "production"
     : process.env.COOKIE_SECURE === "true",
   bootstrapEmail: process.env.BOOTSTRAP_SUPERADMIN_EMAIL || "admin",
   bootstrapPassword: process.env.BOOTSTRAP_SUPERADMIN_PASSWORD || "admin@pass123",

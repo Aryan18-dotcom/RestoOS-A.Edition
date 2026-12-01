@@ -62,7 +62,9 @@ router.post("/customer-session", async (req, res, next) => {
       tokenHash: hashToken(token), expiresAt: new Date(Date.now() + customerSessionMaxAge)
     });
     res.cookie(customerSessionCookie, token, {
-      httpOnly: true, secure: env.cookieSecure, sameSite: "lax", path: "/", maxAge: customerSessionMaxAge
+      httpOnly: true, secure: env.cookieSecure,
+      sameSite: "lax",
+      path: "/", maxAge: customerSessionMaxAge
     });
     res.status(201).json({ customer: { name: session.name, phone: session.phone }, expiresAt: session.expiresAt });
   } catch (e) { next(e); }

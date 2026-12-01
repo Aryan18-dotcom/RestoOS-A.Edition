@@ -11,7 +11,7 @@ const router = Router();
 const cookieOptions = {
   httpOnly: true,
   secure: env.cookieSecure,
-  sameSite: env.nodeEnv === "production" ? "none" : "lax",
+  sameSite: "lax",
   path: "/"
 };
 

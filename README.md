@@ -65,9 +65,9 @@ For phone testing on the same Wi-Fi, open the owner dashboard on the laptop at `
 Bootstrap login: `admin` / `admin@pass123` unless overridden in `.env`. The first screen forces a password change.
 
 ### Vercel deployment
-The root `vercel.json` deploys the Next.js web app and Express API as services in one Vercel project. `/api/*` is routed to the API service; all other paths are routed to the web service. Browser API requests use the same-origin `/api` path, so do not set `NEXT_PUBLIC_API_URL` or `NEXT_PUBLIC_SOCKET_URL` to a localhost URL in Vercel.
+The root `vercel.json` can deploy the Next.js web app and Express API as services in one Vercel project. For separate Vercel projects, `apps/web/next.config.mjs` proxies `/api/v1/*` requests to the API deployment. Production browser requests use the web app's same-origin `/api/v1` path so session cookies remain first-party; the production API client selects this path automatically. Keep `NEXT_PUBLIC_SERVER_URL` pointed at the local API only for development, and update the rewrite destination if the API deployment hostname changes.
 
-Set `MONGODB_URI`, `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET` in the Vercel project's environment variables. Override the bootstrap login credentials for production, and add Razorpay credentials when payments are enabled. Production cookies default to secure; `COOKIE_SECURE` can explicitly override that behavior. `WEB_ORIGIN` may be set to the deployed web origin; same-origin requests are also allowed automatically.
+Set `MONGODB_URI`, `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET` in the API Vercel project's environment variables. Set `WEB_ORIGIN` to the deployed web origin if using direct cross-origin API calls. Override the bootstrap login credentials for production, and add Razorpay credentials when payments are enabled. Production cookies default to secure; keep `COOKIE_SECURE` unset or set it to `true` in production.
 
 The API is deployed as a Vercel Function. The repository's standalone Socket.IO server is not exposed by the `/api` rewrite, and Vercel Functions do not provide a persistent Socket.IO server; use a separately hosted realtime service if live socket connections are needed.
 

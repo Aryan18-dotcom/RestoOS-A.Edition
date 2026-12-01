@@ -1,8 +1,13 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_SERVER_URL;
+const API_BASE_URL = process.env.NODE_ENV === "production"
+  ? "/api/v1"
+  : process.env.NEXT_PUBLIC_SERVER_URL;
 
 function getApiBaseUrl() {
   if (!API_BASE_URL) {
     throw new Error("Missing required environment variable: NEXT_PUBLIC_SERVER_URL");
+  }
+  if (API_BASE_URL.startsWith("/")) {
+    return API_BASE_URL.replace(/\/+$/, "");
   }
 
   const baseUrl = new URL(API_BASE_URL);
